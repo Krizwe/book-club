@@ -1,0 +1,10 @@
+import { z } from "zod";
+
+const cleanText = (label: string, max: number) => z.string().trim().min(1, `${label} — обязательное поле`).max(max, `${label}: не более ${max} символов`).refine((value) => !/[<>]/.test(value), "Уберите символы < и >");
+export const memberSchema = z.object({ name: cleanText("Имя", 80), avatarUrl: z.url("Неверная ссылка на аватар").max(500).optional().or(z.literal("")) });
+export const readSchema = z.object({
+  memberId: z.string().min(1, "Выберите участника"), title: cleanText("Название", 200), author: cleanText("Автор", 160),
+  coverUrl: z.url("Неверная ссылка на обложку").max(500).optional().or(z.literal("")),
+  rating: z.coerce.number().int().min(1).max(5), finishedAt: z.string().date().optional().or(z.literal("")),
+  existingBookId: z.string().optional(),
+});
