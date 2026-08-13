@@ -36,4 +36,4 @@ const reads: Read[] = pairings.map(([member, book, rating], index) => ({
   createdAt: new Date(2025, 10, 30 - index).toISOString(),
 }));
 
-export const seedData: LibraryData = { members, books, reads };
+export const seedData: LibraryData = { members, books, reads, comments: [] };

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./comments.css";
 import { LibraryProvider } from "@/components/library-provider";
 import { Navigation } from "@/components/navigation";
 

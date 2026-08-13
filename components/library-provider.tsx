@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { seedData } from "@/lib/seed";
-import type { AddReadInput, LibraryData, Member } from "@/lib/types";
+import type { AddCommentInput, AddReadInput, Comment, LibraryData, Member } from "@/lib/types";
 import { normalize } from "@/lib/utils";
 
 type ContextValue = {
@@ -10,6 +10,7 @@ type ContextValue = {
   ready: boolean;
   addMember: (name: string, avatarUrl?: string) => Promise<Member>;
   addRead: (input: AddReadInput) => Promise<void>;
+  addComment: (input: AddCommentInput) => Promise<void>;
 };
 
 const LibraryContext = createContext<ContextValue | null>(null);
@@ -22,10 +23,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const stored = localStorage.getItem(storageKey);
     if (stored) {
-      try { const restored = JSON.parse(stored) as LibraryData; queueMicrotask(() => setData(restored)); } catch { localStorage.removeItem(storageKey); }
+      try { const restored = JSON.parse(stored) as LibraryData; queueMicrotask(() => setData({ ...restored, comments: restored.comments ?? [] })); } catch { localStorage.removeItem(storageKey); }
     }
     fetch("/api/data").then(async (response) => {
-      if (response.ok) setData(await response.json() as LibraryData);
+      if (response.ok) {
+        const loaded = await response.json() as LibraryData;
+        setData({ ...loaded, comments: loaded.comments ?? [] });
+      }
     }).catch(() => undefined).finally(() => setReady(true));
   }, []);
 
@@ -59,10 +63,24 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       books.push(book);
     }
     if (data.reads.some((read) => read.memberId === input.memberId && read.bookId === book.id)) throw new Error("Эта книга уже есть на полке выбранного участника");
-    persist({ members: data.members, books, reads: [{ id: crypto.randomUUID(), memberId: input.memberId, bookId: book.id, rating: input.rating, finishedAt: input.finishedAt || new Date().toISOString().slice(0, 10), createdAt: new Date().toISOString() }, ...data.reads] });
+    persist({ ...data, books, reads: [{ id: crypto.randomUUID(), memberId: input.memberId, bookId: book.id, rating: input.rating, finishedAt: input.finishedAt || new Date().toISOString().slice(0, 10), createdAt: new Date().toISOString() }, ...data.reads] });
   };
 
-  return <LibraryContext.Provider value={{ data, ready, addMember, addRead }}>{children}</LibraryContext.Provider>;
+  const addComment = async (input: AddCommentInput) => {
+    const response = await fetch("/api/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "comment", ...input }) });
+    if (response.ok) {
+      const comment = await response.json() as Comment;
+      setData((current) => ({ ...current, comments: [comment, ...current.comments] }));
+      return;
+    }
+    if (response.status !== 503) throw new Error((await response.json() as { error?: string }).error ?? "Не удалось добавить комментарий");
+    const body = input.body.trim();
+    if (!body || body.length > 1000) throw new Error("Комментарий должен содержать от 1 до 1000 символов");
+    const comment: Comment = { id: crypto.randomUUID(), ...input, body, createdAt: new Date().toISOString() };
+    persist({ ...data, comments: [comment, ...data.comments] });
+  };
+
+  return <LibraryContext.Provider value={{ data, ready, addMember, addRead, addComment }}>{children}</LibraryContext.Provider>;
 }
 
 export function useLibrary() {

@@ -8,3 +8,8 @@ export const readSchema = z.object({
   rating: z.coerce.number().int().min(1).max(5), finishedAt: z.string().date().optional().or(z.literal("")),
   existingBookId: z.string().optional(),
 });
+export const commentSchema = z.object({
+  memberId: z.string().min(1, "Выберите участника"),
+  bookId: z.string().min(1, "Книга не выбрана"),
+  body: cleanText("Комментарий", 1000),
+});

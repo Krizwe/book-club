@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { memberSchema, readSchema } from "@/lib/validation";
+import { commentSchema, memberSchema, readSchema } from "@/lib/validation";
 import { normalize } from "@/lib/utils";
-import type { Book, LibraryData, Member, Read } from "@/lib/types";
+import type { Book, Comment, LibraryData, Member, Read } from "@/lib/types";
 
 const attempts = new Map<string, number[]>();
 function allowed(request: NextRequest) {
@@ -12,20 +12,22 @@ function allowed(request: NextRequest) {
 }
 
 function client() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 }
 
 async function loadData(): Promise<LibraryData> {
   const supabase = client(); if (!supabase) throw new Error("DEMO");
-  const [{ data: members, error: me }, { data: books, error: be }, { data: reads, error: re }] = await Promise.all([
-    supabase.from("members").select("*"), supabase.from("books").select("*"), supabase.from("reads").select("*"),
+  const [{ data: members, error: me }, { data: books, error: be }, { data: reads, error: re }, { data: comments, error: ce }] = await Promise.all([
+    supabase.from("members").select("*"), supabase.from("books").select("*"), supabase.from("reads").select("*"), supabase.from("comments").select("*").order("created_at", { ascending: false }),
   ]);
-  if (me || be || re) throw me ?? be ?? re;
+  if (me || be || re || ce) throw me ?? be ?? re ?? ce;
   return {
     members: (members ?? []).map((m): Member => ({ id:m.id,name:m.name,avatarUrl:m.avatar_url,createdAt:m.created_at })),
     books: (books ?? []).map((b): Book => ({ id:b.id,title:b.title,author:b.author,coverUrl:b.cover_url,createdAt:b.created_at })),
     reads: (reads ?? []).map((r): Read => ({ id:r.id,memberId:r.member_id,bookId:r.book_id,rating:r.rating,finishedAt:r.finished_at,createdAt:r.created_at })),
+    comments: (comments ?? []).map((c): Comment => ({ id:c.id,memberId:c.member_id,bookId:c.book_id,body:c.body,createdAt:c.created_at })),
   };
 }
 
@@ -51,6 +53,12 @@ export async function POST(request: NextRequest) {
         if(!bookId){const {data:created,error}=await supabase.from("books").insert({title:input.title,author:input.author,cover_url:input.coverUrl||null,title_normalized:titleNormalized,author_normalized:authorNormalized}).select("id").single();if(error)throw error;bookId=created.id;}}
       const {error}=await supabase.from("reads").insert({member_id:input.memberId,book_id:bookId,rating:input.rating,finished_at:input.finishedAt||new Date().toISOString().slice(0,10)});if(error?.code==="23505")return NextResponse.json({error:"Эта книга уже есть на полке выбранного участника"},{status:409});if(error)throw error;
       return NextResponse.json(await loadData());
+    }
+    if (body.action === "comment") {
+      const parsed = commentSchema.safeParse(body); if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+      const { data, error } = await supabase.from("comments").insert({ member_id: parsed.data.memberId, book_id: parsed.data.bookId, body: parsed.data.body }).select().single();
+      if (error) throw error;
+      return NextResponse.json({ id:data.id,memberId:data.member_id,bookId:data.book_id,body:data.body,createdAt:data.created_at } satisfies Comment);
     }
     return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
   } catch { return NextResponse.json({ error: "Не удалось сохранить данные. Попробуйте ещё раз." }, { status: 500 }); }

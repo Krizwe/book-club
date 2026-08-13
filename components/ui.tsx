@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { MessageCircle } from "lucide-react";
 import type { BookStats, Member } from "@/lib/types";
 import { initials, plural } from "@/lib/utils";
 
@@ -23,10 +24,10 @@ export function BookCover({ book, size = "card" }: { book: Pick<BookStats, "id" 
   </div>;
 }
 
-export function BookCard({ book }: { book: BookStats }) {
+export function BookCard({ book, commentCount }: { book: BookStats; commentCount?: number }) {
   return <Link className="book-card" href={`/books/${book.id}`}>
     <BookCover book={book} />
-    <div className="book-card-copy"><h3>{book.title}</h3><p>{book.author}</p><Stars value={book.average} /><small>{book.readers ? plural(book.readers, ["читатель", "читателя", "читателей"]) : "Ещё никто не прочитал"}</small></div>
+    <div className="book-card-copy"><h3>{book.title}</h3><p>{book.author}</p><Stars value={book.average} /><div className="book-card-meta"><small>{book.readers ? plural(book.readers, ["читатель", "читателя", "читателей"]) : "Ещё никто не прочитал"}</small>{commentCount !== undefined && <small className="book-comment-count"><MessageCircle size={13} aria-hidden/>{plural(commentCount, ["комментарий", "комментария", "комментариев"])}</small>}</div></div>
   </Link>;
 }
 
