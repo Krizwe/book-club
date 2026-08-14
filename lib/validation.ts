@@ -16,4 +16,5 @@ export const commentSchema = z.object({
 export const deleteSchema = z.object({
   kind: z.enum(["book", "member"]),
   id: z.string().min(1, "Не указан объект удаления"),
+  password: z.string().min(1, "Введите пароль").max(200, "Пароль слишком длинный"),
 });

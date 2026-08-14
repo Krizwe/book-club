@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { commentSchema, deleteSchema, memberSchema, readSchema } from "@/lib/validation";
 import { normalize } from "@/lib/utils";
 import type { Book, Comment, LibraryData, Member, Read } from "@/lib/types";
@@ -15,6 +16,17 @@ function client() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+}
+
+function adminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.SUPABASE_SECRET_KEY;
+  return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+}
+
+function validDeletePassword(password: string, expected: string) {
+  const suppliedHash = createHash("sha256").update(password).digest();
+  const expectedHash = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(suppliedHash, expectedHash);
 }
 
 async function loadData(): Promise<LibraryData> {
@@ -66,10 +78,17 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!allowed(request)) return NextResponse.json({ error: "Слишком много запросов. Подождите минуту и попробуйте снова." }, { status: 429 });
-  const supabase = client(); if (!supabase) return NextResponse.json({ error: "Демо-режим" }, { status: 503 });
   try {
     const parsed = deleteSchema.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    const expectedPassword = process.env.ADMIN_DELETE_PASSWORD;
+    if (!expectedPassword) return NextResponse.json({ error: "Удаление не настроено на сервере" }, { status: 503 });
+    if (!validDeletePassword(parsed.data.password, expectedPassword)) return NextResponse.json({ error: "Неверный пароль" }, { status: 401 });
+    const supabase = adminClient();
+    if (!supabase) {
+      if (!client()) return NextResponse.json({ error: "Демо-режим", demo: true }, { status: 503 });
+      return NextResponse.json({ error: "Удаление не настроено: отсутствует Supabase Secret key" }, { status: 503 });
+    }
     const table = parsed.data.kind === "book" ? "books" : "members";
     const { data, error } = await supabase.from(table).delete().eq("id", parsed.data.id).select("id").maybeSingle();
     if (error) throw error;

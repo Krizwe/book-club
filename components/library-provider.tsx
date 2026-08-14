@@ -11,8 +11,8 @@ type ContextValue = {
   addMember: (name: string, avatarUrl?: string) => Promise<Member>;
   addRead: (input: AddReadInput) => Promise<void>;
   addComment: (input: AddCommentInput) => Promise<void>;
-  deleteBook: (id: string) => Promise<void>;
-  deleteMember: (id: string) => Promise<void>;
+  deleteBook: (id: string, password: string) => Promise<void>;
+  deleteMember: (id: string, password: string) => Promise<void>;
 };
 
 const LibraryContext = createContext<ContextValue | null>(null);
@@ -82,16 +82,19 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     persist({ ...data, comments: [comment, ...data.comments] });
   };
 
-  const deleteEntity = async (kind: "book" | "member", id: string) => {
-    const response = await fetch("/api/data", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id }) });
-    if (!response.ok && response.status !== 503) throw new Error((await response.json() as { error?: string }).error ?? "Не удалось удалить запись");
+  const deleteEntity = async (kind: "book" | "member", id: string, password: string) => {
+    const response = await fetch("/api/data", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, password }) });
+    if (!response.ok) {
+      const result = await response.json() as { error?: string; demo?: boolean };
+      if (response.status !== 503 || !result.demo) throw new Error(result.error ?? "Не удалось удалить запись");
+    }
     const next = kind === "book"
       ? { ...data, books: data.books.filter((book) => book.id !== id), reads: data.reads.filter((read) => read.bookId !== id), comments: data.comments.filter((comment) => comment.bookId !== id) }
       : { ...data, members: data.members.filter((member) => member.id !== id), reads: data.reads.filter((read) => read.memberId !== id), comments: data.comments.filter((comment) => comment.memberId !== id) };
     persist(next);
   };
 
-  return <LibraryContext.Provider value={{ data, ready, addMember, addRead, addComment, deleteBook: (id) => deleteEntity("book", id), deleteMember: (id) => deleteEntity("member", id) }}>{children}</LibraryContext.Provider>;
+  return <LibraryContext.Provider value={{ data, ready, addMember, addRead, addComment, deleteBook: (id, password) => deleteEntity("book", id, password), deleteMember: (id, password) => deleteEntity("member", id, password) }}>{children}</LibraryContext.Provider>;
 }
 
 export function useLibrary() {

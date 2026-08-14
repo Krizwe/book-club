@@ -31,6 +31,8 @@ textarea:focus-visible{outline:3px solid #d59a64;outline-offset:3px}
 .delete-dialog-icon{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 20px;border-radius:50%;background:#f5dfd8;color:#943d2c}
 .delete-dialog h2{font-size:2.35rem}
 .delete-dialog .button-row{margin-top:28px}
+.delete-password{display:block;text-align:left;font-size:.78rem;font-weight:800;margin-top:24px}
+.delete-password input{display:block;margin-top:7px}
 
 @media(max-width:800px){
   .hero.hero{display:block}

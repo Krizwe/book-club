@@ -15,9 +15,10 @@ describe("commentSchema", () => {
 
 describe("deleteSchema", () => {
   it("accepts only supported entity kinds with an id", () => {
-    expect(deleteSchema.safeParse({ kind: "book", id: "b1" }).success).toBe(true);
-    expect(deleteSchema.safeParse({ kind: "member", id: "m1" }).success).toBe(true);
-    expect(deleteSchema.safeParse({ kind: "comment", id: "c1" }).success).toBe(false);
-    expect(deleteSchema.safeParse({ kind: "book", id: "" }).success).toBe(false);
+    expect(deleteSchema.safeParse({ kind: "book", id: "b1", password: "secret" }).success).toBe(true);
+    expect(deleteSchema.safeParse({ kind: "member", id: "m1", password: "secret" }).success).toBe(true);
+    expect(deleteSchema.safeParse({ kind: "comment", id: "c1", password: "secret" }).success).toBe(false);
+    expect(deleteSchema.safeParse({ kind: "book", id: "", password: "secret" }).success).toBe(false);
+    expect(deleteSchema.safeParse({ kind: "book", id: "b1", password: "" }).success).toBe(false);
   });
 });
