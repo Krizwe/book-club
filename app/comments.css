@@ -22,10 +22,22 @@ textarea:focus-visible{outline:3px solid #d59a64;outline-offset:3px}
 .book-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;margin-top:5px;color:var(--muted)}
 .book-card-meta>small{font-size:.72rem}
 .book-comment-count{display:inline-flex;align-items:center;gap:5px}
+.entity-actions{display:flex;flex-wrap:wrap;gap:10px}
+.button-danger-light{background:transparent;color:#943d2c;border:1px solid #cda99f}
+.button-danger-light:hover{background:#f5dfd8;color:#7d2e20}
+.button-danger{background:#943d2c}
+.button-danger:hover{background:#7d2e20}
+.delete-dialog{text-align:center}
+.delete-dialog-icon{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 20px;border-radius:50%;background:#f5dfd8;color:#943d2c}
+.delete-dialog h2{font-size:2.35rem}
+.delete-dialog .button-row{margin-top:28px}
 
 @media(max-width:800px){
   .hero.hero{display:block}
   .comment-form{grid-template-columns:1fr;padding:22px}
   .comment-form-footer{grid-column:1;align-items:flex-end;flex-direction:column}
   .comment-form-footer .button{width:100%}
+  .book-detail-copy .entity-actions{justify-content:center}
+  .profile-head>.entity-actions{grid-column:1/-1}
+  .profile-head>.entity-actions .button{flex:1}
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { commentSchema, memberSchema, readSchema } from "@/lib/validation";
+import { commentSchema, deleteSchema, memberSchema, readSchema } from "@/lib/validation";
 import { normalize } from "@/lib/utils";
 import type { Book, Comment, LibraryData, Member, Read } from "@/lib/types";
 
@@ -62,4 +62,18 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
   } catch { return NextResponse.json({ error: "Не удалось сохранить данные. Попробуйте ещё раз." }, { status: 500 }); }
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!allowed(request)) return NextResponse.json({ error: "Слишком много запросов. Подождите минуту и попробуйте снова." }, { status: 429 });
+  const supabase = client(); if (!supabase) return NextResponse.json({ error: "Демо-режим" }, { status: 503 });
+  try {
+    const parsed = deleteSchema.safeParse(await request.json());
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    const table = parsed.data.kind === "book" ? "books" : "members";
+    const { data, error } = await supabase.from(table).delete().eq("id", parsed.data.id).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) return NextResponse.json({ error: parsed.data.kind === "book" ? "Книга не найдена" : "Участник не найден" }, { status: 404 });
+    return new NextResponse(null, { status: 204 });
+  } catch { return NextResponse.json({ error: "Не удалось удалить запись. Попробуйте ещё раз." }, { status: 500 }); }
 }

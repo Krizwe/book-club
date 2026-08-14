@@ -13,3 +13,7 @@ export const commentSchema = z.object({
   bookId: z.string().min(1, "Книга не выбрана"),
   body: cleanText("Комментарий", 1000),
 });
+export const deleteSchema = z.object({
+  kind: z.enum(["book", "member"]),
+  id: z.string().min(1, "Не указан объект удаления"),
+});
