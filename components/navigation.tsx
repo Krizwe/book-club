@@ -15,7 +15,7 @@ export function Navigation() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return <>
-    <header className="site-header"><div className="nav-wrap"><Link className="brand" href="/"><span><BookOpen size={21} /></span>Книжная полка</Link><nav className="desktop-nav" aria-label="Главная навигация">{links.map(({ href, label }) => <Link key={href} className={pathname === href ? "active" : ""} href={href}>{label}</Link>)}</nav><button className="button button-small" onClick={() => setOpen(true)}><Plus size={17} /> Добавить книгу</button></div></header>
+    <header className="site-header"><div className="nav-wrap"><Link className="brand" href="/"><span><BookOpen size={21} /></span>Книжная полка</Link><nav className="desktop-nav" aria-label="Главная навигация">{links.map(({ href, label }) => <Link key={href} className={pathname === href ? "active" : ""} href={href}>{label}</Link>)}</nav><Link href="/account" className="text-link">Моя полка</Link><button className="button button-small" onClick={() => setOpen(true)}><Plus size={17} /> Добавить книгу</button></div></header>
     <nav className="mobile-nav" aria-label="Мобильная навигация">{links.map(({ href, label, icon: Icon }) => <Link key={href} className={pathname === href ? "active" : ""} href={href}><Icon size={20}/><span>{label}</span></Link>)}</nav>
     <button className="mobile-add" aria-label="Добавить книгу" onClick={() => setOpen(true)}><Plus /></button>
     <AddReadModal open={open} onClose={() => setOpen(false)} />

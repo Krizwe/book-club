@@ -14,13 +14,13 @@ export function Stars({ value, compact = false }: { value: number; compact?: boo
 }
 
 export function Avatar({ member, size = "md" }: { member: Member; size?: "sm" | "md" | "lg" }) {
-  return <span className={`avatar avatar-${size}`} aria-hidden>{member.avatarUrl ? <Image src={member.avatarUrl} alt="" fill sizes="80px" /> : initials(member.name)}</span>;
+  return <span className={`avatar avatar-${size}`} aria-hidden>{member.avatarUrl ? <Image unoptimized src={member.avatarUrl} alt="" fill sizes="80px" /> : initials(member.name)}</span>;
 }
 
 export function BookCover({ book, size = "card" }: { book: Pick<BookStats, "id" | "title" | "author" | "coverUrl">; size?: "card" | "detail" | "small" }) {
   const color = coverColors[book.title.length % coverColors.length];
   return <div className={`book-cover cover-${size}`} style={{ backgroundColor: color }}>
-    {book.coverUrl ? <Image src={book.coverUrl} alt={`Обложка книги «${book.title}»`} fill sizes={size === "detail" ? "320px" : "220px"} /> : <><span>{book.title}</span><small>{book.author}</small></>}
+    {book.coverUrl ? <Image unoptimized src={book.coverUrl} alt={`Обложка книги «${book.title}»`} fill sizes={size === "detail" ? "320px" : "220px"} /> : <><span>{book.title}</span><small>{book.author}</small></>}
   </div>;
 }
 

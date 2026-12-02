@@ -1,98 +1,74 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { createHash, timingSafeEqual } from "node:crypto";
-import { commentSchema, deleteSchema, memberSchema, readSchema } from "@/lib/validation";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { commentSchema, profileSchema, readSchema } from "@/lib/validation";
 import { normalize } from "@/lib/utils";
-import type { Book, Comment, LibraryData, Member, Read } from "@/lib/types";
-
-const attempts = new Map<string, number[]>();
-function allowed(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
-  const now = Date.now(); const recent = (attempts.get(ip) ?? []).filter((time) => now - time < 60_000);
-  if (recent.length >= 8) return false; recent.push(now); attempts.set(ip, recent); return true;
+import type { LibraryData, Member } from "@/lib/types";
+const memberColumns = "id,name,avatar_url,favorite_genres,favorite_authors,created_at";
+function client(token?:string) {
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+ const key=process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+ return url && key ? createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:token?{headers:{Authorization:`Bearer ${token}`}}:undefined}) : null;
 }
-
-function client() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+function mapMember(m:Record<string,unknown>):Member {return {id:String(m.id),name:String(m.name),avatarUrl:m.avatar_url as string|null,createdAt:String(m.created_at),favoriteGenres:m.favorite_genres as string[],favoriteAuthors:m.favorite_authors as string[]};}
+async function currentMember(db:SupabaseClient,request:NextRequest) {
+ const token=request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+ if(!token)return null;
+ const {data,error}=await db.auth.getUser(token);if(error||!data.user)return null;
+ const result=await db.from("members").select(memberColumns).eq("owner_user_id",data.user.id).single();
+ return result.data ? mapMember(result.data) : null;
 }
-
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.SUPABASE_SECRET_KEY;
-  return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+export async function GET(request:NextRequest) {
+ const db=client(request.headers.get("authorization")?.replace(/^Bearer /,""));
+ if(!db)return NextResponse.json({demo:true,error:"Демо-режим: доступен только просмотр"},{status:503});
+ try {
+ const results=await Promise.all([db.from("members").select(memberColumns),db.from("books").select("*"),db.from("reads").select("*"),db.from("comments").select("*").order("created_at",{ascending:false})]);
+ if(results.some(r=>r.error))throw new Error("load");
+ const [members,books,reads,comments]=results.map(r=>r.data ?? []);
+ const data:LibraryData={members:members.map(mapMember),books:books.map(b=>({id:b.id,title:b.title,author:b.author,coverUrl:b.cover_url,createdAt:b.created_at})),reads:reads.map(r=>({id:r.id,memberId:r.member_id,bookId:r.book_id,rating:r.rating??0,finishedAt:r.finished_at??"",status:r.status,review:r.review,createdAt:r.created_at})),comments:comments.map(c=>({id:c.id,memberId:c.member_id,bookId:c.book_id,body:c.body,createdAt:c.created_at}))};
+ return NextResponse.json({...data,me:await currentMember(db,request)},{headers:{"Cache-Control":"private, no-store"}});
+ }catch{return NextResponse.json({error:"Не удалось загрузить данные"},{status:503});}
 }
-
-function validDeletePassword(password: string, expected: string) {
-  const suppliedHash = createHash("sha256").update(password).digest();
-  const expectedHash = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(suppliedHash, expectedHash);
-}
-
-async function loadData(): Promise<LibraryData> {
-  const supabase = client(); if (!supabase) throw new Error("DEMO");
-  const [{ data: members, error: me }, { data: books, error: be }, { data: reads, error: re }, { data: comments, error: ce }] = await Promise.all([
-    supabase.from("members").select("*"), supabase.from("books").select("*"), supabase.from("reads").select("*"), supabase.from("comments").select("*").order("created_at", { ascending: false }),
-  ]);
-  if (me || be || re || ce) throw me ?? be ?? re ?? ce;
-  return {
-    members: (members ?? []).map((m): Member => ({ id:m.id,name:m.name,avatarUrl:m.avatar_url,createdAt:m.created_at })),
-    books: (books ?? []).map((b): Book => ({ id:b.id,title:b.title,author:b.author,coverUrl:b.cover_url,createdAt:b.created_at })),
-    reads: (reads ?? []).map((r): Read => ({ id:r.id,memberId:r.member_id,bookId:r.book_id,rating:r.rating,finishedAt:r.finished_at,createdAt:r.created_at })),
-    comments: (comments ?? []).map((c): Comment => ({ id:c.id,memberId:c.member_id,bookId:c.book_id,body:c.body,createdAt:c.created_at })),
-  };
-}
-
-export async function GET() {
-  try { return NextResponse.json(await loadData()); } catch { return NextResponse.json({ error: "Демо-режим" }, { status: 503 }); }
-}
-
-export async function POST(request: NextRequest) {
-  if (!allowed(request)) return NextResponse.json({ error: "Слишком много запросов. Подождите минуту и попробуйте снова." }, { status: 429 });
-  const supabase = client(); if (!supabase) return NextResponse.json({ error: "Демо-режим" }, { status: 503 });
-  try {
-    const body: unknown = await request.json();
-    if (!body || typeof body !== "object" || !("action" in body)) return NextResponse.json({ error: "Проверьте заполнение формы" }, { status: 400 });
-    if (body.action === "member") {
-      const parsed = memberSchema.safeParse(body); if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-      const { data, error } = await supabase.from("members").insert({ name:parsed.data.name,avatar_url:parsed.data.avatarUrl||null }).select().single();
-      if (error) throw error; return NextResponse.json({ id:data.id,name:data.name,avatarUrl:data.avatar_url,createdAt:data.created_at } satisfies Member);
-    }
-    if (body.action === "read") {
-      const parsed=readSchema.safeParse(body); if(!parsed.success)return NextResponse.json({error:parsed.error.issues[0].message},{status:400}); const input=parsed.data;
-      let bookId=input.existingBookId;
-      if(!bookId){const titleNormalized=normalize(input.title);const authorNormalized=normalize(input.author);const {data:found}=await supabase.from("books").select("id").eq("title_normalized",titleNormalized).eq("author_normalized",authorNormalized).maybeSingle();bookId=found?.id;
-        if(!bookId){const {data:created,error}=await supabase.from("books").insert({title:input.title,author:input.author,cover_url:input.coverUrl||null,title_normalized:titleNormalized,author_normalized:authorNormalized}).select("id").single();if(error)throw error;bookId=created.id;}}
-      const {error}=await supabase.from("reads").insert({member_id:input.memberId,book_id:bookId,rating:input.rating,finished_at:input.finishedAt||new Date().toISOString().slice(0,10)});if(error?.code==="23505")return NextResponse.json({error:"Эта книга уже есть на полке выбранного участника"},{status:409});if(error)throw error;
-      return NextResponse.json(await loadData());
-    }
-    if (body.action === "comment") {
-      const parsed = commentSchema.safeParse(body); if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-      const { data, error } = await supabase.from("comments").insert({ member_id: parsed.data.memberId, book_id: parsed.data.bookId, body: parsed.data.body }).select().single();
-      if (error) throw error;
-      return NextResponse.json({ id:data.id,memberId:data.member_id,bookId:data.book_id,body:data.body,createdAt:data.created_at } satisfies Comment);
-    }
-    return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
-  } catch { return NextResponse.json({ error: "Не удалось сохранить данные. Попробуйте ещё раз." }, { status: 500 }); }
-}
-
-export async function DELETE(request: NextRequest) {
-  if (!allowed(request)) return NextResponse.json({ error: "Слишком много запросов. Подождите минуту и попробуйте снова." }, { status: 429 });
-  try {
-    const parsed = deleteSchema.safeParse(await request.json());
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-    const expectedPassword = process.env.ADMIN_DELETE_PASSWORD;
-    if (!expectedPassword) return NextResponse.json({ error: "Удаление не настроено на сервере" }, { status: 503 });
-    if (!validDeletePassword(parsed.data.password, expectedPassword)) return NextResponse.json({ error: "Неверный пароль" }, { status: 401 });
-    const supabase = adminClient();
-    if (!supabase) {
-      if (!client()) return NextResponse.json({ error: "Демо-режим", demo: true }, { status: 503 });
-      return NextResponse.json({ error: "Удаление не настроено: отсутствует Supabase Secret key" }, { status: 503 });
-    }
-    const table = parsed.data.kind === "book" ? "books" : "members";
-    const { data, error } = await supabase.from(table).delete().eq("id", parsed.data.id).select("id").maybeSingle();
-    if (error) throw error;
-    if (!data) return NextResponse.json({ error: parsed.data.kind === "book" ? "Книга не найдена" : "Участник не найден" }, { status: 404 });
-    return new NextResponse(null, { status: 204 });
-  } catch { return NextResponse.json({ error: "Не удалось удалить запись. Попробуйте ещё раз." }, { status: 500 }); }
+const attempts=new Map<string,number[]>();
+export async function POST(request:NextRequest) {
+ const token=request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+ if(!token)return NextResponse.json({error:"Войдите, чтобы изменить полку"},{status:401});
+ const db=client(token);if(!db)return NextResponse.json({error:"Сохранение недоступно в демо-режиме"},{status:503});
+ const me=await currentMember(db,request);if(!me)return NextResponse.json({error:"Войдите заново или обратитесь к организатору для настройки профиля"},{status:401});
+ const now=Date.now();const recent=(attempts.get(me.id)??[]).filter(t=>now-t<60000);
+ if(recent.length>=30)return NextResponse.json({error:"Слишком много запросов. Подождите минуту."},{status:429});
+ if(attempts.size>1000)for(const [id,times] of attempts)if(!times.some(t=>now-t<60000))attempts.delete(id);
+ attempts.set(me.id,[...recent,now]);
+ try {
+ const body=z.record(z.string(),z.unknown()).parse(await request.json());
+ if(body.memberId && body.memberId!==me.id)return NextResponse.json({error:"Можно менять только свою полку"},{status:403});
+ if(body.action==="profile"){
+  const input=profileSchema.parse(body);
+  const {error}=await db.from("members").update({name:input.name,avatar_url:input.avatarUrl||null,favorite_genres:input.favoriteGenres,favorite_authors:input.favoriteAuthors}).eq("id",me.id);if(error)throw error;
+ }else if(body.action==="read"){
+  const input=readSchema.parse(body);let bookId=input.existingBookId;
+  if(!bookId){
+   const title_normalized=normalize(input.title),author_normalized=normalize(input.author);
+   const find=()=>db.from("books").select("id").eq("title_normalized",title_normalized).eq("author_normalized",author_normalized).maybeSingle();
+   const found=await find();if(found.error)throw found.error;bookId=found.data?.id;
+   if(!bookId){const created=await db.from("books").insert({title:input.title,author:input.author,cover_url:input.coverUrl||null,title_normalized,author_normalized}).select("id").single();
+    if(created.error?.code==="23505"){const raced=await find();if(raced.error)throw raced.error;bookId=raced.data?.id;}else if(created.error)throw created.error;else bookId=created.data.id;
+   }
+  }
+  if(!bookId)throw new Error("book");
+  const finished=input.status==="finished";
+  const {error}=await db.from("reads").upsert({member_id:me.id,book_id:bookId,status:input.status,rating:finished?(input.rating||null):null,finished_at:finished?(input.finishedAt||null):null,review:finished?input.review:"",updated_at:new Date().toISOString()},{onConflict:"member_id,book_id"});if(error)throw error;
+ }else if(body.action==="removeRead"){
+  const id=z.string().uuid().parse(body.id);const {data,error}=await db.from("reads").delete().eq("id",id).eq("member_id",me.id).select("id");if(error)throw error;
+  if(!data?.length)return NextResponse.json({error:"Запись не найдена на вашей полке"},{status:404});
+ }else if(body.action==="editComment"||body.action==="removeComment"){
+  const id=z.string().uuid().parse(body.id);
+  const query=body.action==="removeComment"?db.from("comments").delete():db.from("comments").update({body:commentSchema.shape.body.parse(body.body)});
+  const {data,error}=await query.eq("id",id).eq("member_id",me.id).select("id");if(error)throw error;
+  if(!data?.length)return NextResponse.json({error:"Комментарий не найден в вашем профиле"},{status:404});
+ }else if(body.action==="comment"){
+  const input=commentSchema.parse(body);const {error}=await db.from("comments").insert({member_id:me.id,book_id:input.bookId,body:input.body});if(error)throw error;
+ }else return NextResponse.json({error:"Неизвестное действие"},{status:400});
+ return NextResponse.json({ok:true});
+ }catch(error){return NextResponse.json({error:error instanceof z.ZodError?error.issues[0].message:"Не удалось сохранить изменения. Попробуйте ещё раз."},{status:error instanceof z.ZodError?400:500});}
 }
