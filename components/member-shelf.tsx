@@ -6,6 +6,7 @@ import { Avatar, BookCover, Stars } from "./ui";
 import { AddBookButton } from "./add-buttons";
 import { AddReadModal } from "./add-read-modal";
 import { useLibrary } from "./library-provider";
+import { ReadingOverlaps } from "./reading-overlaps";
 import { getFavoriteAuthor, getMemberStats } from "@/lib/stats";
 import { isFinished } from "@/lib/shelf";
 import { formatDate, normalize, plural } from "@/lib/utils";
@@ -31,7 +32,7 @@ export function MemberShelf({ member, profileActions }: { member: Member; profil
   </>;
 }
 export function ShelfWorkspace({ member, data, own, profileActions, addAction, onEdit, onRemove }: ShelfWorkspaceProps) {
-  const [tab, setTab] = useState<(typeof statuses)[number]["id"]>("finished");
+  const [view, setView] = useState<(typeof statuses)[number]["id"] | "overlaps">("finished");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -41,7 +42,9 @@ export function ShelfWorkspace({ member, data, own, profileActions, addAction, o
   const personalReads = data.reads.filter(read => read.memberId === member.id);
   const stats = getMemberStats(data).find(item => item.id === member.id);
   const favoriteAuthor = member.favoriteAuthors?.[0] || getFavoriteAuthor(data, member.id);
-  const active = statuses.find(status => status.id === tab)!;
+  const active = statuses.find(status => status.id === view) ?? statuses[0];
+  const tab = active.id;
+  const showOverlaps = own && view === "overlaps";
   const tokens = normalize(query).split(" ").filter(Boolean);
   const bookMap = new Map(data.books.map(book => [book.id, book]));
   const entries = personalReads.filter(read => (read.status ?? "finished") === tab).flatMap(read => {
@@ -85,8 +88,12 @@ export function ShelfWorkspace({ member, data, own, profileActions, addAction, o
         {profileActions && <div className="shelf-profile-actions">{profileActions}</div>}
         <div className="shelf-profile-footnote"><Bookmark size={16} aria-hidden="true" /><span>Часть нашей общей библиотеки</span></div>
       </aside>
-      <section className="shelf-library" aria-label="Списки книг">
-        <div className="shelf-status-tabs" role="group" aria-label="Статус книг">{statuses.map(status => <button key={status.id} type="button" aria-pressed={tab === status.id} className={tab === status.id ? "is-active" : ""} onClick={() => { setTab(status.id); setQuery(""); setMenuId(null); }}>{status.label}<span>{personalReads.filter(read => (read.status ?? "finished") === status.id).length}</span></button>)}</div>
+      <section className="shelf-library" aria-label="Разделы полки">
+        <div className={own ? "shelf-status-tabs shelf-status-tabs-own" : "shelf-status-tabs"} role="group" aria-label="Разделы полки">
+          {statuses.map(status => <button key={status.id} type="button" aria-pressed={!showOverlaps && tab === status.id} className={!showOverlaps && tab === status.id ? "is-active" : ""} onClick={() => { setView(status.id); setQuery(""); setMenuId(null); }}>{status.label}<span>{personalReads.filter(read => (read.status ?? "finished") === status.id).length}</span></button>)}
+          {own && <button type="button" aria-pressed={showOverlaps} className={showOverlaps ? "is-active" : ""} onClick={() => { setView("overlaps"); setMenuId(null); }}>Общие книги</button>}
+        </div>
+        {showOverlaps ? <ReadingOverlaps data={data} memberId={member.id} hasFinishedBooks={personalReads.some(isFinished)} /> : <>
         <div className="shelf-toolbar">
           <label className="shelf-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Поиск на полке</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Найти книгу или автора" />{query && <button type="button" aria-label="Очистить поиск" onClick={() => setQuery("")}><X size={16} /></button>}</label>
           <label className="shelf-sort"><ArrowDownWideNarrow size={17} aria-hidden="true" /><span className="sr-only">Сортировка книг на полке</span><select value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Сначала новые</option><option value="title">По названию</option><option value="rating">По оценке</option></select></label>
@@ -105,6 +112,7 @@ export function ShelfWorkspace({ member, data, own, profileActions, addAction, o
           {tab === "finished" && read.finishedAt && <time className="shelf-book-date" dateTime={read.finishedAt}>{formatDate(read.finishedAt)}</time>}
           {read.review && <p className="shelf-book-review">«{read.review}»</p>}
         </article>)}</div> : <div className="shelf-empty"><span className="shelf-empty-icon"><BookOpen size={28} strokeWidth={1.4} /></span><h3>{query ? "Пока ничего не нашлось" : active.empty}</h3><p>{query ? "Попробуйте другое название или имя автора." : active.hint}</p>{query ? <button type="button" className="button button-light" onClick={() => setQuery("")}>Сбросить поиск</button> : <Link className="shelf-catalog-link" href="/catalog">Найти книгу в каталоге<ArrowUpRight size={17} /></Link>}</div>}
+        </>}
       </section>
     </div>
   </div>;

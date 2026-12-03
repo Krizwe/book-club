@@ -83,6 +83,33 @@
 .shelf-empty p{font-size:13px;line-height:1.8;color:var(--muted);max-width:350px;margin:0 auto 25px}
 .shelf-catalog-link{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:12px;font-weight:600;border-bottom:1px solid #b7c1a9;padding-bottom:4px}
 .shelf-catalog-link:hover{color:var(--accent);border-color:var(--accent)}
+.shelf-overlaps{list-style:none;display:grid;gap:10px;margin:0;padding:0}
+.shelf-overlap{border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.shelf-overlap summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 16px;border-radius:8px;cursor:pointer}
+.shelf-overlap summary::-webkit-details-marker{display:none}
+.shelf-overlap summary:focus-visible{outline:3px solid #d59a64;outline-offset:3px}
+.shelf-overlap summary:hover{background:#efebe1}
+.shelf-overlap summary>span:first-child{display:flex}
+.shelf-overlap-name{font-weight:700;overflow-wrap:anywhere}
+.shelf-overlap-count{font-size:12px;color:var(--green);text-align:right}
+.shelf-overlap[open] summary>svg{transform:rotate(180deg)}
+.shelf-overlap-content{margin:0 16px;padding:4px 0 10px;border-top:1px solid var(--line)}
+.shelf-overlap-books{margin:0;padding:0;list-style:none}
+.shelf-overlap-books li{padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.shelf-overlap-books a{display:inline-block;padding:4px 0;color:var(--green);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.shelf-overlap-books a:hover{color:var(--accent)}
+.shelf-overlap-books span{display:block;color:var(--muted);font-size:12px}
+.shelf-overlap-content>.shelf-catalog-link{min-height:44px;margin-top:4px;border-bottom:0;padding-bottom:0}
+.shelf-overlaps-empty h2{font-size:29px;margin-bottom:12px}
+.shelf-overlaps-empty p{margin-bottom:0}
+@media(max-width:520px){
+  .shelf-status-tabs.shelf-status-tabs-own{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+  .shelf-status-tabs.shelf-status-tabs-own button{justify-content:center;padding:8px 0;margin:0}
+  .shelf-overlap summary{gap:8px;padding:10px}
+  .shelf-overlap summary .avatar{width:34px;height:34px;font-size:12px}
+  .shelf-overlap-count{max-width:72px;line-height:1.3}
+  .shelf-overlap-content{margin-inline:10px}
+}
 .account-notice{display:flex;align-items:center;gap:9px;background:#e5eddf;color:var(--green);font-size:12px;padding:12px 16px;border-radius:7px;margin-bottom:25px}
 .account-error{margin-top:24px}
 .account-dialog{margin:auto;width:min(560px,calc(100% - 32px));max-height:calc(100dvh - 40px);border:1px solid #e5dfd2;border-radius:18px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 28px 90px #182c2340;overflow:auto}
